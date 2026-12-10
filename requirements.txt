@@ -1,3 +1,8 @@
 pandas
 numpy
 tqdm
+fastapi
+uvicorn
+torch
+torchvision
+pillow
