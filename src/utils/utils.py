@@ -76,7 +76,7 @@ def save_it(resized_img,img_path,crp_root):
 
 def run_epoch(model,criterion,device,loader,train = False,scaler = None,optimizer = None):
     model.train(train)
-    total_loss,preds,tures = 0,[],[]
+    total_loss,preds,trues = 0,[],[]
     with torch.set_grad_enabled(train):
         for x,y in tqdm(loader,desc = 'Training' if train else 'Validating'):
             x,y = x.to(device, non_blocking = True),y.to(device, non_blocking = True)
@@ -93,7 +93,7 @@ def run_epoch(model,criterion,device,loader,train = False,scaler = None,optimize
             trues += y.cpu().tolist()
     return (total_loss/len(loader.dataset),
             (np.array(preds) == np.array(trues)).mean(),
-            f1_score(tures,preds,average='macro')
+            f1_score(trues,preds,average='macro')
     )
 
 
