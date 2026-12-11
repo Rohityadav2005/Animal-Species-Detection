@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Animal Species Classifier</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      background: #f4f6f9;
+      color: #1e293b;
+      display: flex;
+      justify-content: center;
+      padding: 40px 16px;
+      margin: 0;
+    }
+    .card {
+      background: #ffffff;
+      width: 100%;
+      max-width: 480px;
+      padding: 28px;
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+    }
+    h1 { margin: 0 0 6px; font-size: 1.5rem; }
+    p.subtitle { margin: 0 0 20px; color: #64748b; font-size: 0.95rem; }
+
+    .drop-zone {
+      border: 2px dashed #cbd5e1;
+      border-radius: 10px;
+      padding: 28px 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .drop-zone:hover, .drop-zone.dragover {
+      border-color: #2563eb;
+      background: #eff6ff;
+    }
+    .drop-zone input { display: none; }
+
+    #preview-container {
+      margin-top: 16px;
+      text-align: center;
+      display: none;
+    }
+    #preview {
+      max-width: 100%;
+      max-height: 260px;
+      border-radius: 8px;
+      object-fit: contain;
+      border: 1px solid #e2e8f0;
+    }
+
+    button {
+      width: 100%;
+      margin-top: 18px;
+      padding: 12px;
+      font-size: 1rem;
+      font-weight: 600;
+      color: #fff;
+      background: #2563eb;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    button:disabled { background: #94a3b8; cursor: not-allowed; }
+    button:hover:not(:disabled) { background: #1d4ed8; }
+
+    #results { margin-top: 22px; display: none; }
+    .pred-item { margin-bottom: 12px; }
+    .pred-header {
+      display: flex;
+      justify-content: space-between;
+      font-weight: 600;
+      font-size: 0.95rem;
+      margin-bottom: 4px;
+      text-transform: capitalize;
+    }
+    .bar-bg {
+      background: #e2e8f0;
+      height: 10px;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      background: #2563eb;
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.3s ease;
+    }
+    .error { color: #dc2626; margin-top: 14px; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Animal Species Classifier</h1>
+    <p class="subtitle">Upload an image to identify the species.</p>
+
+    <label class="drop-zone" id="drop-zone">
+      <input type="file" id="file-input" accept="image/*" />
+      <span id="drop-text">Click to choose an image or drag &amp; drop here</span>
+    </label>
+
+    <div id="preview-container">
+      <img id="preview" alt="Selected preview" />
+    </div>
+
+    <button id="predict-btn" disabled>Predict Species</button>
+    <div id="error" class="error"></div>
+    <div id="results"></div>
+  </div>
+
+  <script>
+    const fileInput = document.getElementById("file-input");
+    const dropZone = document.getElementById("drop-zone");
+    const previewContainer = document.getElementById("preview-container");
+    const previewImg = document.getElementById("preview");
+    const predictBtn = document.getElementById("predict-btn");
+    const resultsDiv = document.getElementById("results");
+    const errorDiv = document.getElementById("error");
+
+    let selectedFile = null;
+
+    function handleFile(file) {
+      if (!file || !file.type.startsWith("image/")) {
+        errorDiv.textContent = "Please select a valid image file.";
+        return;
+      }
+      selectedFile = file;
+      errorDiv.textContent = "";
+      resultsDiv.style.display = "none";
+      previewImg.src = URL.createObjectURL(file);
+      previewContainer.style.display = "block";
+      predictBtn.disabled = false;
+    }
+
+    fileInput.addEventListener("change", (e) => {
+        const file = e.target.files[0];
+
+        if (!file) return;
+
+        handleFile(file);
+    });
+    dropZone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropZone.classList.add("dragover");
+    });
+    dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+    dropZone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropZone.classList.remove("dragover");
+      handleFile(e.dataTransfer.files[0]);
+    });
+
+    predictBtn.addEventListener("click", async () => {
+      if (!selectedFile) return;
+
+      predictBtn.disabled = true;
+      predictBtn.textContent = "Analyzing...";
+      errorDiv.textContent = "";
+
+      const formData = new FormData();
+      formData.append("file", selectedFile);
+
+      try {
+        const response = await fetch("/predict?top_k=3", {
+          method: "POST",
+          body: formData,
+        });
+
+        let data;
+
+        try {
+            data = await response.json();
+        } catch {
+            throw new Error(
+                `Server returned an invalid response. Status: ${response.status}`
+            );
+        }
+
+        if (!response.ok) {
+            const message = Array.isArray(data.detail)
+                ? data.detail.map(item => item.msg).join(", ")
+                : data.detail;
+
+            throw new Error(message || "Prediction failed.");
+        }
+
+        console.log(data);
+
+        resultsDiv.innerHTML = data.predictions
+          .map((item) => {
+            const pct = (item.confidence * 100).toFixed(1);
+            return `
+              <div class="pred-item">
+                <div class="pred-header">
+                  <span>${item.label.replace(/_/g, " ")}</span>
+                  <span>${pct}%</span>
+                </div>
+                <div class="bar-bg">
+                  <div class="bar-fill" style="width: ${pct}%"></div>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+        resultsDiv.style.display = "block";
+      } catch (err) {
+        errorDiv.textContent = err.message;
+      } finally {
+        predictBtn.disabled = false;
+        predictBtn.textContent = "Predict Species";
+      }
+    });
+  </script>
+</body>
+</html>
