@@ -1,10 +1,8 @@
-import cv2
-import os
 import pandas as pd 
-from torch.utils.data import Dataset,DataLoader
+from torch.utils.data import Dataset
 from PIL import Image
 
-
+print("AnimalDS" in dir())   
 # class DataIngestion:
 #     def get_image(root:str):
 #         image = []
@@ -23,14 +21,19 @@ from PIL import Image
 #         return {"Image":image,
 #                 "Bbox":bbox}
                 
-class Animal(Dataset):
+class AnimalDS(Dataset):
     def __init__(self,df,tf):
-        self.paths,self.ys,self.tf = df['Path'],df['y'],tf
+        self.paths = df['Path'].reset_index(drop = True)
+        self.ys = df['label'].reset_index(drop = True) 
+        self.tf =tf
     def __len__(self):
         return len(self.paths)
-    def __getitem__(self,i):
-        img = Image.open(self.paths[i]).convert('RGB')
-        return self.tf(img),self.ys[i]
+    def __getitem__(self, i):
+        img = Image.open(self.paths.iloc[i]).convert('RGB')
+        label = self.ys.iloc[i]
+        if self.tf:
+            img = self.tf(img)
+        return img, label
 
 
 
