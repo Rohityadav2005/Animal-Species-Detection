@@ -51,6 +51,47 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+@app.get("/")
+def home():
+    return FileResponse(BASE_DIR / "src" / "static" / "home.html")
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "num_classes": len(ml_artifacts["classes"])}
+
+
+# Using `def` instead of `async def` lets FastAPI run PIL + PyTorch in a worker thread
+@app.post("/predict")
+def predict(
+    file: UploadFile = File(...),
+    top_k: int = Query(3, ge=1, description="Number of top predictions to return"),
+):
+    if not file.content_type or not file.content_type.startswith("image/"):
+        raise HTTPException(400, "Please upload an image file.")
+
+    raw_bytes = file.file.read(MAX_IMAGE_BYTES + 1)
+    if len(raw_bytes) > MAX_IMAGE_BYTES:
+        raise HTTPException(413, "Image exceeds 10 MB limit.")
+
+    try:
+        img = Image.open(io.BytesIO(raw_bytes)).convert("RGB")
+    except UnidentifiedImageError:
+        raise HTTPException(400, "Could not read the image.")
+
+    model = ml_artifacts["model"]
+    classes = ml_artifacts["classes"]
+
+    x = preprocess(img).unsqueeze(0).to(device)
+    with torch.inference_mode():
+        probs = torch.softmax(model(x), dim=1)[0]
+
+    top = torch.topk(probs, k=min(top_k, len(classes)))
+    return {
+        "predictions": [
+            {"label": classes[i], "confidence": round(p, 4)}
+            for p, i in zip(top.values.tolist(), top.indices.tolist())
+        ]
+    }
 
 
 if __name__ == "__main__":
